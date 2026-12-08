@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咖啡豆產銷流程｜生活街景版 3D 互動微縮探索地圖</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { overflow: hidden; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; background: #1c140e; color: #fff; }
+  #canvas-container { width: 100vw; height: 100vh; position: relative; }
+
+  /* 左上角控制面板 */
+  #ui-top-left {
+    position: absolute; top: 16px; left: 16px; z-index: 20;
+    background: rgba(24, 17, 12, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(245, 158, 11, 0.48); border-radius: 16px;
+    padding: 15px 17px; width: 335px; box-shadow: 0 12px 34px rgba(0,0,0,0.55);
+  }
+  .panel-title { font-size: 16px; font-weight: 800; color: #fbbf24; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .panel-sub { font-size: 12px; color: #e7e5e4; margin-bottom: 12px; line-height: 1.45; }
+
+  .control-group { margin-bottom: 11px; }
+  .control-label { font-size: 11px; color: #a8a29e; margin-bottom: 5px; display: block; font-weight: 700; }
+
+  .btn-row { display: flex; gap: 6px; }
+  .btn {
+    flex: 1; padding: 7px 6px; border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(44, 32, 24, 0.88); color: #f5f5f4; border-radius: 9px;
+    font-size: 12px; cursor: pointer; transition: all 0.18s; font-weight: 600;
+  }
+  .btn:hover { background: rgba(180, 83, 9, 0.42); border-color: #f59e0b; }
+  .btn.active { background: linear-gradient(135deg, #d97706, #b45309); color: #fff; border-color: #fde68a; box-shadow: 0 0 12px rgba(245,158,11,0.5); }
+
+  #time-status {
+    margin-top: 7px; padding: 7px 10px; background: rgba(180, 83, 9, 0.24);
+    border-left: 3px solid #f59e0b; border-radius: 7px; font-size: 11.5px; color: #fef3c7; line-height: 1.45;
+  }
+
+  select#landmark-select {
+    width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(253,230,138,0.4);
+    background: #1c140f; color: #fafaf9; font-size: 13px; cursor: pointer; outline: none;
+  }
+
+  /* 頂部抵達提示與加速提示 */
+  #toast-banner {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 25;
+    background: rgba(6, 95, 70, 0.94); border: 1px solid #34d399; color: #ecfdf5;
+    padding: 8px 20px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: opacity 0.25s;
+  }
+  #boost-badge {
+    position: absolute; bottom: 84px; right: 20px; z-index: 22;
+    background: linear-gradient(135deg, #f59e0b, #b45309); color: #fff;
+    padding: 6px 15px; border-radius: 999px; font-size: 13px; font-weight: 800;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.75); display: none;
+  }
+
+  /* 右下角交通方式 */
+  #ui-bottom-right {
+    position: absolute; bottom: 18px; right: 18px; z-index: 20;
+    background: rgba(24, 17, 12, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 15px;
+    padding: 10px 13px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .vehicle-row { display: flex; gap: 6px; }
+  .v-btn {
+    padding: 8px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(44, 32, 24, 0.9); color: #f5f5f4; font-size: 12.5px; cursor: pointer; font-weight: 600;
+    transition: all 0.15s;
+  }
+  .v-btn:hover { border-color: #fbbf24; }
+  .v-btn.active { background: #15803d; border-color: #86efac; color: #fff; box-shadow: 0 0 10px rgba(34,197,94,0.4); }
+  .key-hint { font-size: 11px; color: #a8a29e; text-align: right; }
+
+  /* 3D 懸浮標籤 */
+  #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+  .landmark-tag {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(24, 17, 12, 0.92); border: 1.5px solid #f59e0b;
+    color: #fff; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    white-space: nowrap; pointer-events: auto; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5); transition: transform 0.15s, background 0.15s, opacity 0.2s;
+  }
+  .landmark-tag:hover { background: #b45309; transform: translate(-50%, -106%) scale(1.06); }
+  .landmark-tag.selected { background: #b45309; border-color: #fef08a; box-shadow: 0 0 16px rgba(251, 191, 36, 0.8); }
+  .landmark-tag span.num {
+    display: inline-block; background: #d97706; color: #fff; border-radius: 50%;
+    width: 18px; height: 18px; text-align: center; line-height: 18px; font-size: 11px; margin-right: 5px;
+  }
+
+  .verb-tag {
+    position: absolute; transform: translate(-50%, -50%);
+    background: rgba(254, 243, 199, 0.96); border: 1.5px solid #b45309;
+    color: #451a03; padding: 3px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 800;
+    white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+    transition: opacity 0.25s, transform 0.2s, box-shadow 0.2s;
+  }
+  .verb-tag.highlighted {
+    background: #fef08a; border: 2px solid #ef4444; color: #7f1d1d;
+    transform: translate(-50%, -50%) scale(1.16);
+    box-shadow: 0 0 16px rgba(250, 204, 21, 0.95); z-index: 15;
+  }
+  .verb-tag.dimmed { opacity: 0.22; }
+
+  .npc-bubble {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(255, 255, 255, 0.95); color: #292524;
+    padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,0.28);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+  }
+
+  /* 地標知識卡片彈窗（含教材原句證據區塊） */
+  #info-modal {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 40;
+    width: 440px; max-width: 93vw; max-height: 86vh; overflow-y: auto;
+    background: rgba(24, 17, 12, 0.97); border: 1.5px solid #f59e0b; border-radius: 16px;
+    padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.82); display: none;
+  }
+  #info-modal h2 { font-size: 19px; color: #fbbf24; margin-bottom: 4px; }
+  #info-modal .sub { font-size: 12px; color: #a8a29e; margin-bottom: 12px; }
+  #info-modal .desc { font-size: 13.5px; color: #fafaf9; background: rgba(44,32,24,0.88); padding: 11px; border-radius: 9px; margin-bottom: 12px; line-height: 1.55; }
+
+  .evidence-box {
+    background: rgba(120, 53, 15, 0.32); border: 1px solid rgba(251, 191, 36, 0.55);
+    border-left: 4px solid #fbbf24; border-radius: 9px; padding: 11px 12px; margin-bottom: 12px;
+  }
+  .evidence-title { font-size: 12px; font-weight: 800; color: #fde047; margin-bottom: 6px; display: flex; align-items: center; gap: 5px; }
+  .evidence-item { font-size: 12.5px; color: #fef3c7; line-height: 1.55; margin-bottom: 6px; }
+  .evidence-item:last-child { margin-bottom: 0; }
+  .evidence-badge {
+    display: inline-block; background: #b45309; color: #fff; font-size: 10.5px;
+    padding: 1px 6px; border-radius: 4px; margin-right: 5px; font-weight: 700;
+  }
+
+  #info-modal .details { font-size: 13px; color: #e7e5e4; line-height: 1.65; margin-bottom: 16px; }
+  #info-modal .details li { margin-left: 18px; margin-bottom: 6px; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+  .close-btn {
+    padding: 8px 18px; border-radius: 9px; border: none; background: #b45309;
+    color: #fff; font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+
+  #ui-bottom-left {
+    position: absolute; bottom: 18px; left: 18px; z-index: 15;
+    background: rgba(24, 17, 12, 0.84); padding: 8px 13px; border-radius: 10px;
+    font-size: 11.5px; color: #e7e5e4; border: 1px solid rgba(255,255,255,0.14);
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <div id="labels-layer"></div>
+
+  <div id="ui-top-left">
+    <div class="panel-title">☕ 咖啡豆產銷流程｜生活街景地圖</div>
+    <div class="panel-sub">點擊任一地標可高亮相連箭頭，並檢視對應的教材原句證據</div>
+
+    <div class="control-group">
+      <span class="control-label">時段光照與動態路線切換</span>
+      <div class="btn-row" id="time-btns">
+        <button class="btn" data-time="07:00">🌅 07:00</button>
+        <button class="btn active" data-time="13:00">☀️ 13:00</button>
+        <button class="btn" data-time="21:00">🌙 21:00</button>
+      </div>
+      <div id="time-status">☀️ 13:00 午間高峰：陽光充足適合日曬乾燥生豆，街頭午休買咖啡人潮與配送車隊全線運作。</div>
+    </div>
+
+    <div class="control-group">
+      <span class="control-label">瞬移導航至產銷作業節點</span>
+      <select id="landmark-select">
+        <option value="">-- 選擇產銷節點快速傳送 --</option>
+      </select>
+    </div>
+
+    <div class="control-group" style="margin-bottom:0;">
+      <span class="control-label">鏡頭追蹤與視距</span>
+      <div class="btn-row" style="margin-bottom:6px;" id="target-btns">
+        <button class="btn active" data-target="player">🧑 追蹤主角</button>
+        <button class="btn" data-target="train">🚝 追蹤生豆運輸軌</button>
+      </div>
+      <div class="btn-row" id="zoom-btns">
+        <button class="btn" data-zoom="far">🦅 遠景</button>
+        <button class="btn active" data-zoom="mid">📷 近景</button>
+        <button class="btn" data-zoom="close">👀 貼身</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner">📍 已抵達產銷節點</div>
+  <div id="boost-badge">⚡ 加速運送中 (1.85x)</div>
+
+  <div id="ui-bottom-right">
+    <div class="vehicle-row" id="vehicle-btns">
+      <button class="v-btn active" data-v="walk">🚶 走路</button>
+      <button class="v-btn" data-v="bike">🚲 腳踏車</button>
+      <button class="v-btn" data-v="scooter">🛵 機車</button>
+      <button class="v-btn" data-v="car">🚚 豆車</button>
+    </div>
+    <div class="key-hint">方向鍵 / WASD 移動｜載具按住 Shift 加速｜左鍵拖曳旋轉｜滾輪縮放</div>
+  </div>
+
+  <div id="ui-bottom-left">
+    💡 提示：點擊地標建築或標籤可高亮相連箭頭與課文原句；街頭有超商、公車站、YouBike 與 42 位居民漫步。
+  </div>
+
+  <div id="info-modal">
+    <h2 id="modal-title">地標名稱</h2>
+    <div class="sub" id="modal-sub">副標</div>
+    <div class="desc" id="modal-desc">摘要</div>
+    <div class="evidence-box">
+      <div class="evidence-title">📖 教材原句證據（逐字對照）</div>
+      <div id="modal-evidence"></div>
+    </div>
+    <div class="details" id="modal-details">詳細教材</div>
+    <div class="modal-footer">
+      <button class="close-btn" id="modal-close">關閉卡片</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+        onerror="this.onerror=null;this.src='three.min.js';"></script>
+
+<script>
+(function() {
+  if (typeof THREE === 'undefined') {
+    document.body.innerHTML = '<div style="padding:40px;font-size:18px;">⚠️ 無法載入 Three.js 3D 引擎。請確認網路連線，或將 three.min.js 放在與 map.html 同一資料夾後重新整理。</div>';
+    return;
+  }
+
+  // ==================== 1. 教材資料參數 (v1.1 含原句證據) ====================
+  const WORLD_SIZE = 320;
+  const X_ROADS = [-70, 0, 70];
+  const Z_ROADS = [-70, 0, 70];
+  const ROAD_HALF_WIDTH = 7.5;
+  const SIDEWALK_WIDTH = 3.2;
+
+  const locationsData = [
+    {
+      id: "01",
+      name: "山區咖啡莊園",
+      sub: "階段一｜高海拔栽種與人工採收",
+      desc: "農民在山區咖啡園逐顆挑選採收成熟的紅色咖啡果實（咖啡櫻桃），集中送往山腳下的水洗處理廠。",
+      sourceQuotes: [
+        "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+      ],
+      details: `
+        <ul>
+          <li><strong>環境條件：</strong>山區日夜溫差大、排水良好，有助於咖啡果實累積豐富糖分與果酸。</li>
+          <li><strong>精緻採收：</strong>僅採摘全紅成熟果實，避免未熟青果影響後續風味。</li>
+          <li><strong>下一階段：</strong>採收後的鮮果須在當日儘速送往山腳水洗處理廠避免發酵過度。</li>
+        </ul>`,
+      x: -108, z: -108,
+      teleportPos: { x: -73.5, z: -98 },
+      lookAt: { x: -108, z: -108 },
+      style: "coffee_farm"
+    },
+    {
+      id: "02",
+      name: "山腳水洗日曬處理廠",
+      sub: "階段二｜去除果皮、發酵水洗與乾燥裝袋",
+      desc: "處理廠利用去皮機去除外層果皮與果膠，經過水洗與日曬場翻動乾燥後，將生豆裝入麻袋運往市區。",
+      sourceQuotes: [
+        "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。",
+        "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+      ],
+      details: `
+        <ul>
+          <li><strong>去皮與水洗：</strong>去除果肉並清洗乾淨，使咖啡風味呈現明亮清爽的酸質。</li>
+          <li><strong>日曬乾燥：</strong>於陽光曝曬場定時翻動，將生豆含水率降至約 11%～12% 以便保存。</li>
+          <li><strong>下一階段：</strong>篩選分級後的綠色生豆裝入透氣麻袋，運往市區烘焙工坊。</li>
+        </ul>`,
+      x: 35, z: -108,
+      teleportPos: { x: 35, z: -73.5 },
+      lookAt: { x: 35, z: -108 },
+      style: "washing_station"
+    },
+    {
+      id: "03",
+      name: "市區精品烘焙工坊",
+      sub: "階段三｜風味曲線烘焙與貨車配送",
+      desc: "烘焙師依豆種特性與風味需求控制火力與時間進行烘焙，讓生豆產生梅納反應並散發香氣，隨後由貨車配送。",
+      sourceQuotes: [
+        "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。",
+        "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+      ],
+      details: `
+        <ul>
+          <li><strong>烘焙轉化：</strong>淺焙保留花果酸香，中深焙帶出焦糖與堅果巧克力醇厚度。</li>
+          <li><strong>養豆包裝：</strong>使用單向排氣閥咖啡袋封裝，排出二氧化碳並阻絕氧氣。</li>
+          <li><strong>下一階段：</strong>烘焙完成後裝箱，由貨車配送至各連鎖咖啡廳門市。</li>
+        </ul>`,
+      x: 108, z: 35,
+      teleportPos: { x: 73.5, z: 35 },
+      lookAt: { x: 108, z: 35 },
+      style: "roastery"
+    },
+    {
+      id: "04",
+      name: "街角連鎖咖啡廳",
+      sub: "階段四｜現磨萃取與手沖出杯",
+      desc: "咖啡師在門市依據沖煮方式調整研磨粗細，透過義式咖啡機或手沖壺萃取香醇咖啡，提供內用或外帶。",
+      sourceQuotes: [
+        "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。",
+        "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。"
+      ],
+      details: `
+        <ul>
+          <li><strong>現磨保鮮：</strong>出杯前才將熟豆研磨成粉，最大程度鎖住揮發性芳香物質。</li>
+          <li><strong>多元出杯：</strong>製作美式、拿鐵或單品手沖，滿足門市內用與通勤外帶需求。</li>
+          <li><strong>下一階段：</strong>將剛沖煮好的熱騰騰咖啡交付給前來消費的顧客。</li>
+        </ul>`,
+      x: -35, z: 35,
+      teleportPos: { x: -35, z: 3.5 },
+      lookAt: { x: -35, z: 35 },
+      style: "coffee_shop"
+    },
+    {
+      id: "05",
+      name: "顧客品飲與產地回饋站",
+      sub: "階段五｜消費體驗與永續契作循環",
+      desc: "顧客在露天座位品飲或外帶享用咖啡，門市銷售數據與風味偏好回饋給產地農民，促成下一季永續契作。",
+      sourceQuotes: [
+        "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。",
+        "（依教材推演補齊之閉環節點：顧客消費與市場回饋回流山區咖啡園）"
+      ],
+      details: `
+        <ul>
+          <li><strong>價值實現：</strong>消費者享受一杯好咖啡，完成從「種子到杯子（Seed to Cup）」的旅程。</li>
+          <li><strong>市場回饋：</strong>暢銷風味紀錄與公平貿易收益回流山區莊園，支持農民精進栽種品質。</li>
+        </ul>`,
+      x: -108, z: 108,
+      teleportPos: { x: -73.5, z: 98 },
+      lookAt: { x: -108, z: 108 },
+      style: "customer_lounge"
+    }
+  ];
+
+  const conceptLinks = [
+    {
+      fromId: "01", toId: "02", verb: "採收送廠 ➔", color: 0xef4444,
+      sourceQuote: "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+    },
+    {
+      fromId: "02", toId: "03", verb: "日曬裝袋 ➔", color: 0xfbbf24,
+      sourceQuote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+    },
+    {
+      fromId: "03", toId: "04", verb: "烘焙配送 ➔", color: 0xd97706,
+      sourceQuote: "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+    },
+    {
+      fromId: "04", toId: "05", verb: "研磨沖煮 ➔", color: 0x38bdf8,
+      sourceQuote: "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。"
+    },
+    {
+      fromId: "05", toId: "01", verb: "回饋契作 ➔", color: 0x34d399,
+      sourceQuote: "（閉環推演）顧客消費與市場回饋支持山區咖啡園下一季採收。"
+    }
+  ];
+
+  const TIME_CONFIGS = {
+    "07:00": {
+      skyTop: 0x3b82f6, skyBot: 0xfdba74, fog: 0xfed7aa,
+      sunColor: 0xffedd5, sunIntensity: 1.05, sunPos: [120, 58, -85],
+      hemiSky: 0xfef3c7, hemiGround: 0x57534e, hemiIntensity: 0.68, nightMode: false,
+      carCount: 11, npcCount: 28, trainSpeed: 0.34,
+      status: "🌅 07:00 晨間通勤與採收：學生與上班族在候車亭等公車、超商買咖啡，山區農友開始採收紅果。"
+    },
+    "13:00": {
+      skyTop: 0x0284c7, skyBot: 0xbae6fd, fog: 0x93c5fd,
+      sunColor: 0xffffff, sunIntensity: 1.4, sunPos: [45, 165, 45],
+      hemiSky: 0xe0f2fe, hemiGround: 0x4d7c0f, hemiIntensity: 0.78, nightMode: false,
+      carCount: 18, npcCount: 42, trainSpeed: 0.56,
+      status: "☀️ 13:00 午間生活高峰：陽光充足適合日曬乾燥生豆，街頭午休買咖啡人潮與配送車隊全線運作。"
+    },
+    "21:00": {
+      skyTop: 0x090d16, skyBot: 0x1e293b, fog: 0x0f172a,
+      sunColor: 0x818cf8, sunIntensity: 0.32, sunPos: [-90, 95, 85],
+      hemiSky: 0x312e81, hemiGround: 0x1c1917, hemiIntensity: 0.34, nightMode: true,
+      carCount: 8, npcCount: 22, trainSpeed: 0.24,
+      status: "🌙 21:00 夜間街頭燈火：路燈、超商與手搖飲招牌燈亮起，下班族群與夜間散步居民悠閒活動。"
+    }
+  };
+
+  // ==================== 2. Three.js 場景與光影質感 ====================
+  const container = document.getElementById('canvas-container');
+  const labelsLayer = document.getElementById('labels-layer');
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(TIME_CONFIGS["13:00"].fog, 0.0018);
+
+  const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 980);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  container.insertBefore(renderer.domElement, labelsLayer);
+
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 32; skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  function updateSkyDome(topHex, botHex) {
+    const grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#' + topHex.toString(16).padStart(6, '0'));
+    grad.addColorStop(1, '#' + botHex.toString(16).padStart(6, '0'));
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 32, 256);
+    skyTex.needsUpdate = true;
+  }
+  updateSkyDome(TIME_CONFIGS["13:00"].skyTop, TIME_CONFIGS["13:00"].skyBot);
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(450, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+  );
+  scene.add(skyDome);
+
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4d7c0f, 0.78);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xffffff, 1.4);
+  sunLight.position.set(45, 165, 45);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 10;
+  sunLight.shadow.camera.far = 430;
+  const d = 175;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+
+  // 高空飄動立體雲朵
+  const skyClouds = [];
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 12; i++) {
+    const cg = new THREE.Group();
+    [[0, 0, 0, 5.8], [4.6, -0.5, 1, 4.4], [-4.6, -0.4, -0.8, 4.5], [1.6, 1.6, -1, 4.1]].forEach(([cx, cy, cz, r]) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), cloudMat);
+      p.position.set(cx, cy, cz); cg.add(p);
+    });
+    cg.position.set(-165 + i * 32, 60 + (i % 3) * 8, -135 + (i * 53) % 270);
+    scene.add(cg);
+    skyClouds.push({ mesh: cg, speed: 0.03 + (i % 3) * 0.015 });
+  }
+
+  // 星空與月亮（夜間顯示）
+  const nightSkyGroup = new THREE.Group();
+  const starGeo = new THREE.BufferGeometry();
+  const starVerts = [];
+  for (let i = 0; i < 500; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.45;
+    const r = 390;
+    starVerts.push(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) + 20, r * Math.sin(phi) * Math.sin(theta));
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+  nightSkyGroup.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef08a, size: 1.7 })));
+
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(10, 20, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+  );
+  moon.position.set(-140, 155, -140);
+  nightSkyGroup.add(moon);
+  nightSkyGroup.visible = false;
+  scene.add(nightSkyGroup);
+
+  // ==================== 3. 精緻草地、圍欄、遠山與生活道路網格 ====================
+  function createGrassTexture() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#538a42'; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5000; i++) {
+      const r = Math.random();
+      ctx.fillStyle = r > 0.65 ? '#659e52' : (r > 0.3 ? '#467837' : '#73ab5e');
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 4);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(30, 30);
+    return tex;
+  }
+
+  function createAsphaltTexture() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#2b313b'; ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 1800; i++) {
+      const v = 36 + Math.floor(Math.random() * 26);
+      ctx.fillStyle = `rgb(${v},${v+3},${v+8})`;
+      ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 24);
+    return tex;
+  }
+
+  function createSidewalkTexture() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d6d3d1'; ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#a8a29e'; ctx.lineWidth = 2;
+    for (let x = 0; x <= 128; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke(); }
+    for (let y = 0; y <= 128; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke(); }
+    // 人行道導盲磚黃色紋理條
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(108, 0, 10, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 24);
+    return tex;
+  }
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE),
+    new THREE.MeshStandardMaterial({ map: createGrassTexture(), roughness: 0.92 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+  const halfW = WORLD_SIZE / 2;
+  [
+    [0, 1.2, -halfW, WORLD_SIZE + 2, 2.4, 2],
+    [0, 1.2, halfW, WORLD_SIZE + 2, 2.4, 2],
+    [-halfW, 1.2, 0, 2, 2.4, WORLD_SIZE + 2],
+    [halfW, 1.2, 0, 2, 2.4, WORLD_SIZE + 2]
+  ].forEach(([bx, by, bz, bw, bh, bd]) => {
+    const border = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), rimMat);
+    border.position.set(bx, by, bz); border.receiveShadow = true; scene.add(border);
+  });
+
+  const distantMtnMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.95 });
+  for (let a = 0; a < 24; a++) {
+    const ang = (a / 24) * Math.PI * 2;
+    const dist = 235 + (a % 3) * 25;
+    const h = 28 + (a % 4) * 12;
+    const r = 34 + (a % 3) * 10;
+    const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), distantMtnMat);
+    mtn.position.set(Math.cos(ang) * dist, h / 2 - 2, Math.sin(ang) * dist);
+    scene.add(mtn);
+  }
+
+  const asphaltMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(), roughness: 0.85 });
+  const sidewalkMat = new THREE.MeshStandardMaterial({ map: createSidewalkTexture(), roughness: 0.8 });
+  const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+  const roadGroup = new THREE.Group();
+  scene.add(roadGroup);
+
+  const totalRoadSpan = WORLD_SIZE - 20;
+  X_ROADS.forEach(rx => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry((ROAD_HALF_WIDTH + SIDEWALK_WIDTH) * 2, 0.24, totalRoadSpan), sidewalkMat);
+    sw.position.set(rx, 0.12, 0); sw.receiveShadow = true; roadGroup.add(sw);
+
+    const rd = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2, 0.28, totalRoadSpan), asphaltMat);
+    rd.position.set(rx, 0.14, 0); rd.receiveShadow = true; roadGroup.add(rd);
+
+    [-ROAD_HALF_WIDTH + 0.45, ROAD_HALF_WIDTH - 0.45].forEach(offset => {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.22, totalRoadSpan), whiteLineMat);
+      edge.rotation.x = -Math.PI / 2; edge.position.set(rx + offset, 0.29, 0); roadGroup.add(edge);
+    });
+  });
+
+  Z_ROADS.forEach(rz => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(totalRoadSpan, 0.24, (ROAD_HALF_WIDTH + SIDEWALK_WIDTH) * 2), sidewalkMat);
+    sw.position.set(0, 0.12, rz); sw.receiveShadow = true; roadGroup.add(sw);
+
+    const rd = new THREE.Mesh(new THREE.BoxGeometry(totalRoadSpan, 0.29, ROAD_HALF_WIDTH * 2), asphaltMat);
+    rd.position.set(0, 0.145, rz); rd.receiveShadow = true; roadGroup.add(rd);
+
+    [-ROAD_HALF_WIDTH + 0.45, ROAD_HALF_WIDTH - 0.45].forEach(offset => {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(totalRoadSpan, 0.22), whiteLineMat);
+      edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.30, rz + offset); roadGroup.add(edge);
+    });
+  });
+
+  const roadBounds = [-totalRoadSpan / 2, ...X_ROADS, totalRoadSpan / 2];
+  for (let i = 0; i < roadBounds.length - 1; i++) {
+    const start = roadBounds[i] + (i === 0 ? 0 : ROAD_HALF_WIDTH + 2.8);
+    const end = roadBounds[i + 1] - (i === roadBounds.length - 2 ? 0 : ROAD_HALF_WIDTH + 2.8);
+    const len = end - start;
+    if (len > 4) {
+      const mid = (start + end) / 2;
+      X_ROADS.forEach(rx => {
+        [-0.22, 0.22].forEach(dx => {
+          const yl = new THREE.Mesh(new THREE.PlaneGeometry(0.18, len), yellowLineMat);
+          yl.rotation.x = -Math.PI / 2; yl.position.set(rx + dx, 0.305, mid); roadGroup.add(yl);
+        });
+      });
+      Z_ROADS.forEach(rz => {
+        [-0.22, 0.22].forEach(dz => {
+          const yl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.18), yellowLineMat);
+          yl.rotation.x = -Math.PI / 2; yl.position.set(mid, 0.305, rz + dz); roadGroup.add(yl);
+        });
+      });
+    }
+  }
+
+  // 路口四向斑馬線 + 轉角反光防撞柱
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+  X_ROADS.forEach(rx => {
+    Z_ROADS.forEach(rz => {
+      for (let s = -5.5; s <= 5.5; s += 1.8) {
+        [-1, 1].forEach(dir => {
+          const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.4), whiteLineMat);
+          stripe.rotation.x = -Math.PI / 2;
+          stripe.position.set(rx + s, 0.305, rz + dir * (ROAD_HALF_WIDTH + 1.4));
+          roadGroup.add(stripe);
+        });
+        [-1, 1].forEach(dir => {
+          const stripe = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), whiteLineMat);
+          stripe.rotation.x = -Math.PI / 2;
+          stripe.position.set(rx + dir * (ROAD_HALF_WIDTH + 1.4), 0.305, rz + s);
+          roadGroup.add(stripe);
+        });
+      }
+      // 路口四個轉角的橘色反光柱
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.1, 8), bollardMat);
+        post.position.set(rx + sx * (ROAD_HALF_WIDTH + 0.8), 0.78, rz + sz * (ROAD_HALF_WIDTH + 0.8));
+        scene.add(post);
+      });
+    });
+  });
+
+  // 復古鑄鐵彎臂路燈（夜間自動亮暖光）
+  const streetLampBulbs = [];
+  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x292524, metalness: 0.7, roughness: 0.35 });
+  X_ROADS.forEach(rx => {
+    [-115, -35, 35, 115].forEach(zPos => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.48, 0.9, 8), lampPoleMat);
+      base.position.set(rx + ROAD_HALF_WIDTH + 1.2, 0.55, zPos); scene.add(base);
+
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 9.5, 8), lampPoleMat);
+      pole.position.set(rx + ROAD_HALF_WIDTH + 1.2, 4.75, zPos); scene.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.16), lampPoleMat);
+      arm.position.set(rx + ROAD_HALF_WIDTH + 0.1, 9.4, zPos); scene.add(arm);
+
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.45, 10), lampPoleMat);
+      shade.position.set(rx + ROAD_HALF_WIDTH - 0.9, 9.35, zPos); scene.add(shade);
+
+      const bulbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, emissive: 0x000000 });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), bulbMat);
+      bulb.position.set(rx + ROAD_HALF_WIDTH - 0.9, 9.1, zPos); scene.add(bulb);
+      streetLampBulbs.push(bulbMat);
+    });
+  });
+
+  // ==================== 4. 高架生豆運輸雲軌與雙節列車 ====================
+  const railHeight = 15;
+  const railLoopSize = 105;
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.35, roughness: 0.55 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.7 });
+
+  const beamNS1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, railLoopSize * 2), railMat);
+  beamNS1.position.set(-railLoopSize, railHeight, 0); scene.add(beamNS1);
+  const beamNS2 = beamNS1.clone(); beamNS2.position.set(railLoopSize, railHeight, 0); scene.add(beamNS2);
+  const beamEW1 = new THREE.Mesh(new THREE.BoxGeometry(railLoopSize * 2, 1.1, 2.6), railMat);
+  beamEW1.position.set(0, railHeight, -railLoopSize); scene.add(beamEW1);
+  const beamEW2 = beamEW1.clone(); beamEW2.position.set(0, railHeight, railLoopSize); scene.add(beamEW2);
+
+  for (let p = -railLoopSize; p <= railLoopSize; p += 35) {
+    [[-railLoopSize, p], [railLoopSize, p], [p, -railLoopSize], [p, railLoopSize]].forEach(([px, pz]) => {
+      if (X_ROADS.some(r => Math.abs(px - r) < 11) || Z_ROADS.some(r => Math.abs(pz - r) < 11)) return;
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.95, railHeight, 10), pillarMat);
+      pillar.position.set(px, railHeight / 2, pz);
+      scene.add(pillar);
+    });
+  }
+
+  const trainGroup = new THREE.Group();
+  const trainBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.5, 2.7, 14),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.3 })
+  );
+  trainBody.position.y = 1.95; trainGroup.add(trainBody);
+  const trainStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 0.45, 14.1),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+  );
+  trainStripe.position.y = 1.4; trainGroup.add(trainStripe);
+  const trainWinMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0x000000 });
+  const trainWin = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.95, 11.2), trainWinMat);
+  trainWin.position.y = 2.35; trainGroup.add(trainWin);
+  scene.add(trainGroup);
+  let trainProgress = 0;
+
+  // ==================== 5. 精緻 3D 咖啡產銷地標 ====================
+  const buildingWindowMats = [];
+  const animatedCoffee = [];
+  const landmarkMeshes = [];
+
+  function createWindowMaterial() {
+    const m = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x000000, roughness: 0.2 });
+    buildingWindowMats.push(m);
+    return m;
+  }
+
+  function buildLandmark(loc) {
+    const group = new THREE.Group();
+    group.position.set(loc.x, 0.1, loc.z);
+    group.userData = { landmark: loc };
+
+    const baseOuter = new THREE.Mesh(
+      new THREE.CylinderGeometry(20.5, 21.8, 0.5, 28),
+      new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 })
+    );
+    baseOuter.position.y = 0.25; baseOuter.receiveShadow = true; group.add(baseOuter);
+
+    const baseInner = new THREE.Mesh(
+      new THREE.CylinderGeometry(19.2, 19.6, 0.35, 28),
+      new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.8 })
+    );
+    baseInner.position.y = 0.55; baseInner.receiveShadow = true; group.add(baseInner);
+
+    const sackMat = new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 });
+    const coffeeBrownMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.55 });
+
+    if (loc.style === "coffee_farm") {
+      const hill1 = new THREE.Mesh(new THREE.ConeGeometry(15.5, 13.5, 10), new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 }));
+      hill1.position.set(-3, 7.2, -3); hill1.castShadow = true; group.add(hill1);
+      const hill2 = new THREE.Mesh(new THREE.ConeGeometry(10.5, 9.5, 9), new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 }));
+      hill2.position.set(6.5, 5.2, -5); hill2.castShadow = true; group.add(hill2);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.8, 4.6), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+      cabin.position.set(6, 2.5, 6); cabin.castShadow = true; group.add(cabin);
+      const cabinRoof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.3, 4), new THREE.MeshStandardMaterial({ color: 0x7c2d12 }));
+      cabinRoof.rotation.y = Math.PI / 4; cabinRoof.position.set(6, 5.4, 6); group.add(cabinRoof);
+
+      [[-1, 9], [1.2, 9.5]].forEach(([bx, bz]) => {
+        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 1.3, 10), sackMat);
+        basket.position.set(bx, 1.35, bz); group.add(basket);
+        const berries = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        berries.position.set(bx, 1.85, bz); group.add(berries);
+      });
+
+      [[-8, 4, 5], [-4, 7.5, 3], [1, 8, 1], [8, 3.5, 1], [-9, 3.5, -4]].forEach(([tx, ty, tz]) => {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(2.35, 12, 12), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+        bush.position.set(tx, ty, tz); bush.castShadow = true; group.add(bush);
+        for (let b = 0; b < 6; b++) {
+          const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          cherry.position.set(tx + (Math.random() - 0.5) * 3.1, ty + (Math.random() - 0.3) * 2.1, tz + (Math.random() - 0.5) * 3.1);
+          group.add(cherry);
+        }
+      });
+
+    } else if (loc.style === "washing_station") {
+      const poolBorder = new THREE.Mesh(new THREE.BoxGeometry(10.8, 2.4, 8.8), new THREE.MeshStandardMaterial({ color: 0x78716c }));
+      poolBorder.position.set(-5.8, 1.8, -4); group.add(poolBorder);
+      const waterTank = new THREE.Mesh(new THREE.BoxGeometry(9.8, 2.5, 7.8), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15 }));
+      waterTank.position.set(-5.8, 1.85, -4); group.add(waterTank);
+
+      const dryingBed = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.55, 8.6), new THREE.MeshStandardMaterial({ color: 0xb45309 }));
+      dryingBed.position.set(5.6, 2.5, -3.5); group.add(dryingBed);
+      const beansLayer = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.35, 7.6), new THREE.MeshStandardMaterial({ color: 0xa3b18a }));
+      beansLayer.position.set(5.6, 2.85, -3.5); group.add(beansLayer);
+
+      [[-5, 5.5], [-1.5, 5.5], [2, 5.5], [5.5, 5.5], [-3.2, 5.5], [0.2, 5.5]].forEach(([sx, sz], idx) => {
+        const sack = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.55, 2.4, 12), sackMat);
+        sack.position.set(sx, idx >= 4 ? 4.2 : 1.9, sz); sack.castShadow = true; group.add(sack);
+      });
+
+    } else if (loc.style === "roastery") {
+      const factory = new THREE.Mesh(new THREE.BoxGeometry(16.8, 10.6, 13.6), new THREE.MeshStandardMaterial({ color: 0x7c2d12 }));
+      factory.position.set(0, 5.8, 0); factory.castShadow = true; group.add(factory);
+
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.85, 14.4), new THREE.MeshStandardMaterial({ color: 0x292524 }));
+      roofTrim.position.set(0, 11.3, 0); group.add(roofTrim);
+
+      const glassWin = new THREE.Mesh(new THREE.BoxGeometry(12.8, 4.0, 14.0), createWindowMaterial());
+      glassWin.position.set(0, 5.4, 0); group.add(glassWin);
+
+      const roasterDrum = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.6, 1.6, 3.2, 16),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.25 })
+      );
+      roasterDrum.rotation.z = Math.PI / 2;
+      roasterDrum.position.set(5.5, 2.4, 8.6); group.add(roasterDrum);
+
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 9.5, 12), new THREE.MeshStandardMaterial({ color: 0x292524 }));
+      chimney.position.set(-5.8, 14, -3.5); group.add(chimney);
+      for (let s = 0; s < 5; s++) {
+        const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.78, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf5f5f4, transparent: true, opacity: 0.65 }));
+        smoke.position.set(-5.8, 19 + s * 1.4, -3.5); group.add(smoke);
+        animatedCoffee.push({ mesh: smoke, type: "rise", baseY: 18.8, maxY: 25.5, speed: 0.04 });
+      }
+
+      const giantBean = new THREE.Mesh(new THREE.SphereGeometry(2.85, 16, 16), coffeeBrownMat);
+      giantBean.scale.set(0.85, 1.28, 0.65);
+      giantBean.position.set(2.2, 14.6, 0); group.add(giantBean);
+      animatedCoffee.push({ mesh: giantBean, type: "spin" });
+
+    } else if (loc.style === "coffee_shop") {
+      const cafeBody = new THREE.Mesh(new THREE.BoxGeometry(16.8, 7.8, 12), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+      cafeBody.position.set(0, 4.5, -1.5); cafeBody.castShadow = true; group.add(cafeBody);
+
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.85, 3.6), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+      awning.position.set(0, 6.4, 5.8); group.add(awning);
+
+      const cafeWin = new THREE.Mesh(new THREE.BoxGeometry(13.2, 4.4, 0.4), createWindowMaterial());
+      cafeWin.position.set(0, 3.3, 4.6); group.add(cafeWin);
+
+      [-5.2, 5.2].forEach(tx => {
+        const tbl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+        tbl.position.set(tx, 1.8, 7.6); group.add(tbl);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0x292524 }));
+        leg.position.set(tx, 1.25, 7.6); group.add(leg);
+      });
+
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.85, 3.8, 18), new THREE.MeshStandardMaterial({ color: 0xfafaf9 }));
+      cup.position.set(0, 10.6, -1.5); group.add(cup);
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.28, 8, 14), new THREE.MeshStandardMaterial({ color: 0xfafaf9 }));
+      handle.position.set(2.3, 10.6, -1.5); group.add(handle);
+
+      for (let i = 0; i < 6; i++) {
+        const steam = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.75 }));
+        steam.position.set((Math.random() - 0.5) * 2.2, 13 + i * 1.1, -1.5); group.add(steam);
+        animatedCoffee.push({ mesh: steam, type: "rise", baseY: 12.8, maxY: 19, speed: 0.045 });
+      }
+
+    } else if (loc.style === "customer_lounge") {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.65, 14.5), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+      deck.position.y = 0.9; group.add(deck);
+
+      [[-4.5, -2.5], [4.5, 2.5]].forEach(([ux, uz]) => {
+        const table = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.2, 14), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+        table.position.set(ux, 2.4, uz); group.add(table);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6.2, 8), new THREE.MeshStandardMaterial({ color: 0x44403c }));
+        pole.position.set(ux, 4.0, uz); group.add(pole);
+        const umbrella = new THREE.Mesh(new THREE.ConeGeometry(4.4, 1.9, 14), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+        umbrella.position.set(ux, 7.4, uz); umbrella.castShadow = true; group.add(umbrella);
+      });
+
+      const feedbackOrb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.2, 0),
+        new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.75 })
+      );
+      feedbackOrb.position.set(0, 11.6, 0); group.add(feedbackOrb);
+      animatedCoffee.push({ mesh: feedbackOrb, type: "spin" });
+    }
+
+    scene.add(group);
+    landmarkMeshes.push(group);
+
+    const tag = document.createElement('div');
+    tag.className = 'landmark-tag';
+    tag.innerHTML = `<span class="num">${loc.id}</span>${loc.name}`;
+    tag.addEventListener('click', () => selectLandmark(loc));
+    labelsLayer.appendChild(tag);
+    loc.tagEl = tag;
+  }
+
+  locationsData.forEach(buildLandmark);
+
+  // ==================== 6. 台灣生活感街景設施（超商、手搖飲、公車亭、YouBike、變電箱、回收桶） ====================
+  const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+  const leafColors = [0x16a34a, 0x22c55e, 0x15803d, 0x65a30d];
+
+  function createDetailedTree(x, z, type) {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.68, 3.4, 8), treeTrunkMat);
+    trunk.position.y = 1.7; trunk.castShadow = true; tree.add(trunk);
+
+    const leafMat = new THREE.MeshStandardMaterial({ color: leafColors[(Math.abs(Math.round(x + z))) % leafColors.length], roughness: 0.85 });
+    if (type % 2 === 0) {
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.4, 9), leafMat);
+      c1.position.y = 4.6; c1.castShadow = true; tree.add(c1);
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.8, 9), leafMat);
+      c2.position.y = 6.8; c2.castShadow = true; tree.add(c2);
+    } else {
+      [[0, 4.8, 0, 2.4], [1.2, 4.3, 0.8, 1.7], [-1.1, 4.4, -0.7, 1.8]].forEach(([lx, ly, lz, r]) => {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), leafMat);
+        puff.position.set(lx, ly, lz); puff.castShadow = true; tree.add(puff);
+      });
+    }
+    tree.position.set(x, 0.1, z);
+    scene.add(tree);
+  }
+
+  [
+    [-22, -22], [22, -22], [-22, 22], [22, 22],
+    [-90, -25], [90, -25], [-90, 25], [90, 25],
+    [-25, -90], [25, -90], [-25, 90], [25, 90],
+    [-125, -45], [125, -45], [-45, 125], [45, -125],
+    [-132, 35], [132, -35], [-35, -132], [35, 132],
+    [-52, -52], [52, -52], [-52, 52], [52, 52],
+    [-115, -15], [115, 15], [-15, 115], [15, -115]
+  ].forEach(([tx, tz], idx) => createDetailedTree(tx, tz, idx));
+
+  // 生活街角小店（便利商店、手搖飲料店、社區麵包坊）
+  function buildStreetShop(x, z, rotY, roofColor, stripeColor) {
+    const shop = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(11.5, 5.6, 8.5), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    body.position.y = 2.9; body.castShadow = true; shop.add(body);
+
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(11.8, 1.1, 8.8), new THREE.MeshStandardMaterial({ color: roofColor }));
+    sign.position.y = 6.1; shop.add(sign);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.4, 8.9), new THREE.MeshStandardMaterial({ color: stripeColor }));
+    stripe.position.y = 5.4; shop.add(stripe);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.2, 0.3), createWindowMaterial());
+    glass.position.set(0, 2.2, 4.3); shop.add(glass);
+
+    // 騎樓柱子
+    [-4.8, 4.8].forEach(px => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.2, 0.6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      col.position.set(px, 2.7, 5.2); shop.add(col);
+    });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.4, 2.2), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    canopy.position.set(0, 5.3, 4.9); shop.add(canopy);
+
+    shop.position.set(x, 0.1, z);
+    shop.rotation.y = rotY;
+    scene.add(shop);
+  }
+  buildStreetShop(35, 35, 0, 0xf97316, 0x16a34a);        // 街角超商
+  buildStreetShop(-35, -35, Math.PI, 0x0284c7, 0xfacc15); // 手搖飲料鋪
+  buildStreetShop(108, -108, -Math.PI / 2, 0xb45309, 0xfef3c7); // 社區麵包坊
+  buildStreetShop(-108, -35, Math.PI / 2, 0x15803d, 0xfde047);  // 早餐豆漿店
+
+  // 公車候車亭（含燈箱廣告與座椅）
+  function buildBusStop(x, z, rotY) {
+    const stop = new THREE.Group();
+    const back = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.4, 0.25), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    back.position.set(0, 1.9, -1.0); stop.add(back);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.25, 2.6), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+    roof.position.set(0, 3.65, 0); stop.add(roof);
+    const adBox = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.35), createWindowMaterial());
+    adBox.position.set(-2.1, 1.8, -0.8); stop.add(adBox);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 0.7), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    bench.position.set(0.6, 0.85, -0.5); stop.add(bench);
+    // 站牌立柱
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.8, 8), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+    pole.position.set(3.4, 2.0, 0.4); stop.add(pole);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.15), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+    board.position.set(3.4, 3.3, 0.4); stop.add(board);
+
+    stop.position.set(x, 0.25, z);
+    stop.rotation.y = rotY;
+    scene.add(stop);
+  }
+  buildBusStop(11.5, -26, -Math.PI / 2);
+  buildBusStop(-11.5, 26, Math.PI / 2);
+  buildBusStop(58.5, 11.5, Math.PI);
+
+  // YouBike 微笑單車站點（一排黃橘色單車與停車柱）
+  function buildYouBikeStation(x, z, rotY) {
+    const yb = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.15, 1.6), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    base.position.y = 0.08; yb.add(base);
+    const kiosk = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+    kiosk.position.set(-3.1, 1.15, 0); yb.add(kiosk);
+
+    for (let k = 0; k < 5; k++) {
+      const bx = -1.8 + k * 1.15;
+      const dock = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.9, 0.3), new THREE.MeshStandardMaterial({ color: 0xeab308 }));
+      dock.position.set(bx, 0.5, -0.4); yb.add(dock);
+      // 停放的微笑單車
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 1.25), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      frame.position.set(bx, 0.72, 0.15); yb.add(frame);
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, 0.3), new THREE.MeshStandardMaterial({ color: 0xea580c }));
+      basket.position.set(bx, 1.05, 0.65); yb.add(basket);
+    }
+    yb.position.set(x, 0.25, z);
+    yb.rotation.y = rotY;
+    scene.add(yb);
+  }
+  buildYouBikeStation(-11.8, -28, Math.PI / 2);
+  buildYouBikeStation(28, -11.8, 0);
+
+  // 街頭生活細節：綠色變電箱、紅藍資源回收桶、長椅與花圃
+  const greenBoxMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
+  const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e });
+  const flowerColors = [0xf43f5e, 0xfbbf24, 0xa855f7, 0x38bdf8];
+
+  [[-15, -15], [15, -15], [-15, 15], [15, 15], [-85, -55], [85, 55], [55, -85], [-55, 85]].forEach(([bx, bz], i) => {
+    // 變電箱
+    const tBox = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 1.0), greenBoxMat);
+    tBox.position.set(bx, 1.15, bz); tBox.castShadow = true; scene.add(tBox);
+
+    // 雙色資源回收桶
+    const binBlue = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 1.05, 10), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+    binBlue.position.set(bx + 1.3, 0.78, bz); scene.add(binBlue);
+    const binRed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 1.05, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    binRed.position.set(bx + 2.0, 0.78, bz); scene.add(binRed);
+
+    // 公園長椅與小花圃
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.22, 1.0), benchWoodMat);
+    seat.position.y = 0.82; bench.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.85, 0.18), benchWoodMat);
+    back.position.set(0, 1.3, -0.42); bench.add(back);
+    bench.position.set(bx - 2.6, 0.25, bz);
+    bench.rotation.y = (i * Math.PI) / 2;
+    scene.add(bench);
+
+    const shrub = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+    shrub.position.set(bx - 4.5, 0.85, bz); scene.add(shrub);
+    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.42, 6, 6), new THREE.MeshBasicMaterial({ color: flowerColors[i % flowerColors.length] }));
+    flower.position.set(bx - 4.5, 1.75, bz); scene.add(flower);
+  });
+
+  // ==================== 7. 教材概念有向連線（支援點擊地標動態高亮） ====================
+  const linkObjects = [];
+  conceptLinks.forEach(link => {
+    const fromLoc = locationsData.find(l => l.id === link.fromId);
+    const toLoc = locationsData.find(l => l.id === link.toId);
+    if (!fromLoc || !toLoc) return;
+
+    const p1 = new THREE.Vector3(fromLoc.x, 9.8, fromLoc.z);
+    const p2 = new THREE.Vector3(toLoc.x, 9.8, toLoc.z);
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const unitDir = dir.clone().normalize();
+
+    const startPt = p1.clone().addScaledVector(unitDir, 21.5);
+    const endPt = p2.clone().addScaledVector(unitDir, -21.5);
+    const arrowLen = startPt.distanceTo(endPt);
+
+    const shaftGeo = new THREE.CylinderGeometry(0.36, 0.36, arrowLen - 3.4, 10);
+    shaftGeo.rotateX(Math.PI / 2);
+    const shaftMat = new THREE.MeshBasicMaterial({ color: link.color, transparent: true, opacity: 0.88 });
+    const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+    const midPt = new THREE.Vector3().addVectors(startPt, endPt).multiplyScalar(0.5);
+    shaft.position.copy(midPt);
+    shaft.lookAt(endPt);
+    scene.add(shaft);
+
+    const headGeo = new THREE.ConeGeometry(1.45, 3.8, 12);
+    headGeo.rotateX(Math.PI / 2);
+    const headMat = new THREE.MeshBasicMaterial({ color: link.color, transparent: true, opacity: 0.95 });
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.copy(endPt).addScaledVector(unitDir, -1.7);
+    head.lookAt(endPt);
+    scene.add(head);
+
+    const pulseMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+    const pulse = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 10), pulseMat);
+    scene.add(pulse);
+
+    const vEl = document.createElement('div');
+    vEl.className = 'verb-tag';
+    vEl.textContent = link.verb;
+    labelsLayer.appendChild(vEl);
+
+    linkObjects.push({
+      link, startPt, endPt, midPt, shaft, shaftMat, head, headMat, pulse, pulseMat, vEl,
+      t: Math.random(), speedMult: 1.0
+    });
+  });
+
+  function updateLinkHighlights(targetId) {
+    locationsData.forEach(loc => {
+      if (loc.tagEl) loc.tagEl.classList.toggle('selected', loc.id === targetId);
+    });
+
+    linkObjects.forEach(obj => {
+      if (!targetId) {
+        obj.shaft.scale.set(1, 1, 1);
+        obj.head.scale.set(1, 1, 1);
+        obj.pulse.scale.set(1, 1, 1);
+        obj.shaftMat.opacity = 0.88;
+        obj.headMat.opacity = 0.95;
+        obj.pulseMat.opacity = 0.95;
+        obj.speedMult = 1.0;
+        obj.vEl.classList.remove('highlighted', 'dimmed');
+      } else {
+        const isConnected = (obj.link.fromId === targetId || obj.link.toId === targetId);
+        if (isConnected) {
+          obj.shaft.scale.set(1.55, 1.55, 1);
+          obj.head.scale.set(1.4, 1.4, 1.25);
+          obj.pulse.scale.set(1.55, 1.55, 1.55);
+          obj.shaftMat.opacity = 1.0;
+          obj.headMat.opacity = 1.0;
+          obj.pulseMat.opacity = 1.0;
+          obj.speedMult = 1.9;
+          obj.vEl.classList.add('highlighted');
+          obj.vEl.classList.remove('dimmed');
+        } else {
+          obj.shaft.scale.set(0.85, 0.85, 1);
+          obj.head.scale.set(0.85, 0.85, 0.85);
+          obj.pulse.scale.set(0.7, 0.7, 0.7);
+          obj.shaftMat.opacity = 0.22;
+          obj.headMat.opacity = 0.22;
+          obj.pulseMat.opacity = 0.22;
+          obj.speedMult = 0.6;
+          obj.vEl.classList.remove('highlighted');
+          obj.vEl.classList.add('dimmed');
+        }
+      }
+    });
+  }
+
+  // ==================== 8. 精緻關節人物建構器（含背包、安全帽、圍裙、草帽等生活造型） ====================
+  function createDetailedCharacter(options) {
+    const { shirtColor, pantsColor, hairColor, hatType, apronColor, hasBackpack } = options;
+    const char = new THREE.Group();
+    char.rotation.set(0, 0, 0);
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.8 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor || 0x1c1917, roughness: 0.8 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x292524 });
+
+    const leftLeg = new THREE.Group();
+    leftLeg.position.set(-0.2, 0.78, 0);
+    const lLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.72, 10), pantsMat);
+    lLegMesh.position.y = -0.34; lLegMesh.castShadow = true; leftLeg.add(lLegMesh);
+    const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.42), shoeMat);
+    lShoe.position.set(0, -0.7, 0.09); leftLeg.add(lShoe);
+    char.add(leftLeg);
+
+    const rightLeg = new THREE.Group();
+    rightLeg.position.set(0.2, 0.78, 0);
+    const rLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.72, 10), pantsMat);
+    rLegMesh.position.y = -0.34; rLegMesh.castShadow = true; rightLeg.add(rLegMesh);
+    const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.42), shoeMat);
+    rShoe.position.set(0, -0.7, 0.09); rightLeg.add(rShoe);
+    char.add(rightLeg);
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.85, 12), shirtMat);
+    torso.scale.set(1.05, 1, 0.85);
+    torso.position.y = 1.2; torso.castShadow = true; char.add(torso);
+
+    if (apronColor) {
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.82, 0.1), new THREE.MeshStandardMaterial({ color: apronColor }));
+      apron.position.set(0, 1.12, 0.31); char.add(apron);
+    }
+
+    if (hasBackpack) {
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.64, 0.28), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      bag.position.set(0, 1.24, -0.36); bag.castShadow = true; char.add(bag);
+    }
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.44, 1.54, 0);
+    leftArm.rotation.z = 0.06;
+    const lArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.65, 8), shirtMat);
+    lArmMesh.position.y = -0.3; lArmMesh.castShadow = true; leftArm.add(lArmMesh);
+    const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), skinMat);
+    lHand.position.y = -0.64; leftArm.add(lHand);
+    char.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.44, 1.54, 0);
+    rightArm.rotation.z = -0.06;
+    const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.65, 8), shirtMat);
+    rArmMesh.position.y = -0.3; rArmMesh.castShadow = true; rightArm.add(rArmMesh);
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), skinMat);
+    rHand.position.y = -0.64; rightArm.add(rHand);
+    char.add(rightArm);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), skinMat);
+    head.position.y = 1.98; head.castShadow = true; char.add(head);
+
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hair.position.set(0, 2.02, -0.03); char.add(hair);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
+    [-0.12, 0.12].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMat);
+      eye.position.set(ex, 1.98, 0.33); char.add(eye);
+    });
+
+    if (hatType === 'straw') {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xfde047 }));
+      brim.position.y = 2.24; char.add(brim);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.28, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      crown.position.y = 2.38; char.add(crown);
+    } else if (hatType === 'cap') {
+      const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.39, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+      capTop.position.y = 2.04; char.add(capTop);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.32), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+      visor.position.set(0, 2.16, 0.36); char.add(visor);
+    } else if (hatType === 'helmet') {
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.41, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 }));
+      helmet.position.y = 2.04; char.add(helmet);
+    }
+
+    char.userData.limbs = { leftLeg, rightLeg, leftArm, rightArm };
+    return char;
+  }
+
+  function animateLimbs(charGroup, phase, isMoving) {
+    const limbs = charGroup.userData.limbs;
+    if (!limbs) return;
+    if (isMoving) {
+      const swing = Math.sin(phase) * 0.65;
+      limbs.leftLeg.rotation.x = swing;
+      limbs.rightLeg.rotation.x = -swing;
+      limbs.leftArm.rotation.x = -swing * 0.85;
+      limbs.rightArm.rotation.x = swing * 0.85;
+    } else {
+      limbs.leftLeg.rotation.x *= 0.8;
+      limbs.rightLeg.rotation.x *= 0.8;
+      limbs.leftArm.rotation.x *= 0.8;
+      limbs.rightArm.rotation.x *= 0.8;
+    }
+  }
+
+  // ==================== 9. 主角與 4 種精緻載具 ====================
+  const playerGroup = new THREE.Group();
+  playerGroup.position.set(3.4, 0.3, 18);
+  playerGroup.rotation.set(0, Math.PI, 0);
+  scene.add(playerGroup);
+
+  const vehicleModels = {};
+
+  const walkMesh = createDetailedCharacter({
+    shirtColor: 0xfafaf9, pantsColor: 0x1e293b, hairColor: 0x292524,
+    hatType: 'cap', apronColor: 0x15803d, hasBackpack: false
+  });
+  playerGroup.add(walkMesh);
+  vehicleModels.walk = walkMesh;
+
+  const bikeMesh = new THREE.Group();
+  const bikeMat = new THREE.MeshStandardMaterial({ color: 0x15803d, metalness: 0.5, roughness: 0.3 });
+  const bTopBar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 8), bikeMat);
+  bTopBar.rotation.x = Math.PI / 2; bTopBar.position.set(0, 0.92, 0); bikeMesh.add(bTopBar);
+  const bFork = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.95, 8), bikeMat);
+  bFork.rotation.x = -0.35; bFork.position.set(0, 0.72, 0.58); bikeMesh.add(bFork);
+  const bHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.75, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+  bHandle.rotation.z = Math.PI / 2; bHandle.position.set(0, 1.18, 0.52); bikeMesh.add(bHandle);
+
+  const bRider = createDetailedCharacter({
+    shirtColor: 0xfafaf9, pantsColor: 0x1e293b, hairColor: 0x292524,
+    hatType: 'cap', apronColor: 0x15803d, hasBackpack: true
+  });
+  bRider.position.set(0, 0.32, -0.15);
+  bRider.userData.limbs.leftArm.rotation.set(-0.85, 0, 0);
+  bRider.userData.limbs.rightArm.rotation.set(-0.85, 0, 0);
+  bikeMesh.add(bRider);
+
+  const bWheels = [];
+  [-0.75, 0.75].forEach(wz => {
+    const w = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.08, 8, 18), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    w.rotation.y = Math.PI / 2; w.position.set(0, 0.42, wz); bikeMesh.add(w); bWheels.push(w);
+  });
+  bikeMesh.visible = false; playerGroup.add(bikeMesh);
+  vehicleModels.bike = bikeMesh;
+
+  const scooterMesh = new THREE.Group();
+  const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 2.15), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 }));
+  sBody.position.y = 0.72; sBody.castShadow = true; scooterMesh.add(sBody);
+  const cargoBox = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.72, 0.82), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+  cargoBox.position.set(0, 1.38, -0.78); scooterMesh.add(cargoBox);
+  const sHeadlight = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+  sHeadlight.position.set(0, 1.25, 1.08); scooterMesh.add(sHeadlight);
+
+  const sRider = createDetailedCharacter({
+    shirtColor: 0xfafaf9, pantsColor: 0x1e293b, hairColor: 0x292524,
+    hatType: 'helmet', apronColor: 0x15803d, hasBackpack: false
+  });
+  sRider.position.set(0, 0.36, 0.05);
+  sRider.userData.limbs.leftArm.rotation.set(-0.85, 0, 0);
+  sRider.userData.limbs.rightArm.rotation.set(-0.85, 0, 0);
+  scooterMesh.add(sRider);
+  scooterMesh.visible = false; playerGroup.add(scooterMesh);
+  vehicleModels.scooter = scooterMesh;
+
+  const carMesh = new THREE.Group();
+  const cCab = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.5, 1.4), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.35 }));
+  cCab.position.set(0, 1.08, 1.28); cCab.castShadow = true; carMesh.add(cCab);
+  const cWindshield = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.65, 0.1), new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.1 }));
+  cWindshield.position.set(0, 1.35, 1.98); carMesh.add(cWindshield);
+  const cCargo = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.82, 2.7), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+  cCargo.position.set(0, 1.24, -0.75); cCargo.castShadow = true; carMesh.add(cCargo);
+  const cStripe = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.35, 2.72), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+  cStripe.position.set(0, 1.15, -0.75); carMesh.add(cStripe);
+
+  const carWheels = [];
+  [[-0.98, 1.25], [0.98, 1.25], [-0.98, -1.25], [0.98, -1.25]].forEach(([wx, wz]) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    w.rotation.z = Math.PI / 2; w.position.set(wx, 0.4, wz); carMesh.add(w); carWheels.push(w);
+  });
+  carMesh.visible = false; playerGroup.add(carMesh);
+  vehicleModels.car = carMesh;
+
+  const arrivalRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.2, 2.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+  );
+  arrivalRing.rotation.x = -Math.PI / 2;
+  arrivalRing.position.y = 0.36;
+  scene.add(arrivalRing);
+  let arrivalAnim = 0;
+
+  let currentVehicle = 'walk';
+  const vehicleSpeeds = { walk: 0.24, bike: 0.42, scooter: 0.62, car: 0.82 };
+
+  // ==================== 10. 日常生活車隊（公車、計程車、咖啡豆貨車、轎車，18 輛流暢巡航） ====================
+  const aiCars = [];
+  const carPalette = [0x78350f, 0x15803d, 0xd97706, 0x0284c7, 0xbe123c, 0x4f46e5, 0xf8fafc];
+
+  function createDetailedVehicle(idx) {
+    const g = new THREE.Group();
+    const wheels = [];
+    const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 12);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b });
+
+    if (idx % 5 === 0) {
+      // 市區低底盤公車
+      const busBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.15, 2.05, 5.2),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+      );
+      busBody.position.set(0, 1.38, 0); busBody.castShadow = true; g.add(busBody);
+      const busStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.55, 5.25),
+        new THREE.MeshStandardMaterial({ color: 0x16a34a })
+      );
+      busStripe.position.set(0, 1.1, 0); g.add(busStripe);
+      const busWin = new THREE.Mesh(
+        new THREE.BoxGeometry(2.18, 0.72, 4.4),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd })
+      );
+      busWin.position.set(0, 1.85, 0.1); g.add(busWin);
+    } else if (idx % 5 === 1) {
+      // 台灣經典黃色計程車（附車頂 TAXI 燈箱）
+      const chassis = new THREE.Mesh(
+        new THREE.BoxGeometry(1.85, 0.72, 3.65),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.25, roughness: 0.3 })
+      );
+      chassis.position.set(0, 0.66, 0); chassis.castShadow = true; g.add(chassis);
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.56, 0.62, 1.95),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.2 })
+      );
+      cabin.position.set(0, 1.28, -0.15); cabin.castShadow = true; g.add(cabin);
+      const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.28), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      taxiSign.position.set(0, 1.68, -0.1); g.add(taxiSign);
+    } else if (idx % 5 === 2) {
+      // 精品咖啡豆廂型貨車
+      const cab = new THREE.Mesh(
+        new THREE.BoxGeometry(1.88, 1.42, 1.3),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.35 })
+      );
+      cab.position.set(0, 0.98, 1.2); cab.castShadow = true; g.add(cab);
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(2.02, 1.68, 2.55),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+      );
+      box.position.set(0, 1.12, -0.68); box.castShadow = true; g.add(box);
+    } else {
+      // 一般私家轎車
+      const bodyColor = carPalette[idx % carPalette.length];
+      const chassis = new THREE.Mesh(
+        new THREE.BoxGeometry(1.85, 0.72, 3.65),
+        new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.3, roughness: 0.3 })
+      );
+      chassis.position.set(0, 0.66, 0); chassis.castShadow = true; g.add(chassis);
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.56, 0.62, 1.95),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+      );
+      cabin.position.set(0, 1.28, -0.15); cabin.castShadow = true; g.add(cabin);
+    }
+
+    [-0.62, 0.62].forEach(lx => {
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      hl.position.set(lx, 0.72, 1.86); g.add(hl);
+      const tl = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tl.position.set(lx, 0.72, -1.86); g.add(tl);
+    });
+
+    [[-0.95, 1.2], [0.95, 1.2], [-0.95, -1.2], [0.95, -1.2]].forEach(([wx, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, 0.38, wz); g.add(w); wheels.push(w);
+    });
+
+    return { group: g, wheels };
+  }
+
+  const laneSpecs = [
+    { isH: true,  road: -70, dir:  1, offset:  3.4 },
+    { isH: true,  road: -70, dir: -1, offset: -3.4 },
+    { isH: true,  road:   0, dir:  1, offset:  3.4 },
+    { isH: true,  road:   0, dir: -1, offset: -3.4 },
+    { isH: true,  road:  70, dir:  1, offset:  3.4 },
+    { isH: true,  road:  70, dir: -1, offset: -3.4 },
+    { isH: false, road: -70, dir:  1, offset: -3.4 },
+    { isH: false, road: -70, dir: -1, offset:  3.4 },
+    { isH: false, road:   0, dir:  1, offset: -3.4 },
+    { isH: false, road:   0, dir: -1, offset:  3.4 },
+    { isH: false, road:  70, dir:  1, offset: -3.4 },
+    { isH: false, road:  70, dir: -1, offset:  3.4 },
+    { isH: true,  road: -70, dir:  1, offset:  3.4 },
+    { isH: true,  road:   0, dir: -1, offset: -3.4 },
+    { isH: true,  road:  70, dir:  1, offset:  3.4 },
+    { isH: false, road: -70, dir: -1, offset:  3.4 },
+    { isH: false, road:   0, dir:  1, offset: -3.4 },
+    { isH: false, road:  70, dir: -1, offset:  3.4 }
+  ];
+
+  laneSpecs.forEach((spec, i) => {
+    const { group, wheels } = createDetailedVehicle(i);
+    const startAlong = -135 + ((i * 53) % 270);
+    if (spec.isH) {
+      group.position.set(startAlong, 0.3, spec.road + spec.offset);
+      group.rotation.y = spec.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    } else {
+      group.position.set(spec.road + spec.offset, 0.3, startAlong);
+      group.rotation.y = spec.dir > 0 ? 0 : Math.PI;
+    }
+    scene.add(group);
+    aiCars.push({
+      mesh: group, wheels, isHorizontal: spec.isH, dir: spec.dir,
+      speed: 0.4 + (i % 3) * 0.08, active: true
+    });
+  });
+
+  // ==================== 11. 42 位生活化擺臂 NPC 居民（南北向＋東西向全街區漫步） ====================
+  const npcQuotes = [
+    "早安！先去超商買杯拿鐵再去上班～",
+    "公車快來了，趕快走到候車亭！",
+    "今天太陽很大，日曬生豆乾得剛剛好！",
+    "騎 YouBike 去街角咖啡廳超方便！",
+    "山上的紅咖啡果剛採收送下山囉！",
+    "剛烘焙好的咖啡豆香氣好濃郁～",
+    "午休出來買杯手沖咖啡放鬆一下！",
+    "這支山區水洗豆果酸真明亮！"
+  ];
+  const npcPresets = [
+    { shirtColor: 0x65a30d, pantsColor: 0x44403c, hairColor: 0x1c1917, hatType: 'straw', apronColor: null, hasBackpack: false },
+    { shirtColor: 0xfafaf9, pantsColor: 0x1e293b, hairColor: 0x451a03, hatType: 'cap', apronColor: 0x15803d, hasBackpack: false },
+    { shirtColor: 0x0284c7, pantsColor: 0x334155, hairColor: 0x1c1917, hatType: null, apronColor: null, hasBackpack: true },
+    { shirtColor: 0xe11d48, pantsColor: 0x1e293b, hairColor: 0x78350f, hatType: null, apronColor: null, hasBackpack: false },
+    { shirtColor: 0xd97706, pantsColor: 0x292524, hairColor: 0x1c1917, hatType: null, apronColor: 0x78350f, hasBackpack: false },
+    { shirtColor: 0xfef08a, pantsColor: 0x1e3a8a, hairColor: 0x1c1917, hatType: null, apronColor: null, hasBackpack: true },
+    { shirtColor: 0xa855f7, pantsColor: 0x334155, hairColor: 0x451a03, hatType: null, apronColor: null, hasBackpack: false }
+  ];
+
+  const npcs = [];
+  const TOTAL_NPCS = 42;
+  for (let i = 0; i < TOTAL_NPCS; i++) {
+    const g = createDetailedCharacter(npcPresets[i % npcPresets.length]);
+    const walkAlongX = (i % 2 === 1); // 一半走南北向人行道，一半走東西向人行道
+    const sideSign = (i % 4 < 2) ? 1 : -1;
+    const dir = (i % 3 === 0) ? -1 : 1;
+    const startPos = -132 + ((i * 29) % 264);
+
+    if (walkAlongX) {
+      // 沿東西向人行道 (Z = Z_ROADS ± 9.1) 行走
+      const rz = Z_ROADS[i % Z_ROADS.length] + sideSign * 9.1;
+      g.position.set(startPos, 0.25, rz);
+      g.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    } else {
+      // 沿南北向人行道 (X = X_ROADS ± 9.1) 行走
+      const rx = X_ROADS[i % X_ROADS.length] + sideSign * 9.1;
+      g.position.set(rx, 0.25, startPos);
+      g.rotation.y = dir > 0 ? 0 : Math.PI;
+    }
+    scene.add(g);
+
+    const bubble = document.createElement('div');
+    bubble.className = 'npc-bubble';
+    bubble.textContent = npcQuotes[i % npcQuotes.length];
+    bubble.style.display = 'none';
+    labelsLayer.appendChild(bubble);
+
+    npcs.push({
+      mesh: g, walkAlongX, dir, speed: 0.068 + (i % 4) * 0.014,
+      walkPhase: i * 1.1, bubble, timer: i * 75, active: true
+    });
+  }
+
+  // ==================== 12. 碰撞判定與控制邏輯 ====================
+  const keys = {};
+  window.addEventListener('keydown', e => { keys[e.code] = true; });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  function isValidPosition(nx, nz, isWalk) {
+    const limit = WORLD_SIZE / 2 - 14;
+    if (Math.abs(nx) > limit || Math.abs(nz) > limit) return false;
+
+    for (const loc of locationsData) {
+      const dist = Math.hypot(nx - loc.x, nz - loc.z);
+      if (dist < 22) return false;
+    }
+
+    const allowedHalf = isWalk ? (ROAD_HALF_WIDTH + SIDEWALK_WIDTH - 0.5) : (ROAD_HALF_WIDTH - 1.1);
+    const onXRoad = X_ROADS.some(rx => Math.abs(nx - rx) <= allowedHalf);
+    const onZRoad = Z_ROADS.some(rz => Math.abs(nz - rz) <= allowedHalf);
+    return onXRoad || onZRoad;
+  }
+
+  let camYaw = 0;
+  let camPitch = 0.54;
+  let camDist = 34;
+  let camTargetMode = 'player';
+  let isDragging = false;
+  let prevMouse = { x: 0, y: 0 };
+
+  renderer.domElement.addEventListener('mousedown', e => {
+    isDragging = true; prevMouse = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('mouseup', () => { isDragging = false; });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - prevMouse.x;
+    const dy = e.clientY - prevMouse.y;
+    prevMouse = { x: e.clientX, y: e.clientY };
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(0.2, Math.min(1.35, camPitch + dy * 0.0055));
+  });
+  renderer.domElement.addEventListener('wheel', e => {
+    camDist = Math.max(12, Math.min(125, camDist + e.deltaY * 0.04));
+  }, { passive: true });
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let downPos = { x: 0, y: 0 };
+  renderer.domElement.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(landmarkMeshes, true);
+    if (hits.length > 0) {
+      let obj = hits[0].object;
+      while (obj && !obj.userData.landmark) obj = obj.parent;
+      if (obj && obj.userData.landmark) selectLandmark(obj.userData.landmark);
+    }
+  });
+
+  const selectEl = document.getElementById('landmark-select');
+  locationsData.forEach(loc => {
+    const opt = document.createElement('option');
+    opt.value = loc.id;
+    opt.textContent = `${loc.id}. ${loc.name}`;
+    selectEl.appendChild(opt);
+  });
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const banner = document.getElementById('toast-banner');
+    banner.textContent = msg;
+    banner.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { banner.style.opacity = '0'; }, 2800);
+  }
+
+  selectEl.addEventListener('change', e => {
+    const loc = locationsData.find(l => l.id === e.target.value);
+    if (!loc) return;
+    playerGroup.position.set(loc.teleportPos.x, 0.3, loc.teleportPos.z);
+    playerGroup.lookAt(loc.lookAt.x, 0.3, loc.lookAt.z);
+
+    arrivalRing.position.set(loc.teleportPos.x, 0.36, loc.teleportPos.z);
+    arrivalAnim = 1.0;
+
+    camTargetMode = 'player';
+    document.querySelectorAll('#target-btns .btn').forEach(b => b.classList.toggle('active', b.dataset.target === 'player'));
+    selectLandmark(loc);
+    showToast(`📍 已抵達【${loc.id} ${loc.name}】— 已高亮相連箭頭與教材原句`);
+  });
+
+  let currentTime = "13:00";
+  function applyTimeSlot(slot) {
+    currentTime = slot;
+    const cfg = TIME_CONFIGS[slot];
+    updateSkyDome(cfg.skyTop, cfg.skyBot);
+    scene.fog.color.setHex(cfg.fog);
+    sunLight.color.setHex(cfg.sunColor);
+    sunLight.intensity = cfg.sunIntensity;
+    sunLight.position.set(...cfg.sunPos);
+    hemiLight.color.setHex(cfg.hemiSky);
+    hemiLight.groundColor.setHex(cfg.hemiGround);
+    hemiLight.intensity = cfg.hemiIntensity;
+    nightSkyGroup.visible = cfg.nightMode;
+
+    streetLampBulbs.forEach(m => {
+      m.color.setHex(cfg.nightMode ? 0xfef08a : 0x94a3b8);
+      m.emissive.setHex(cfg.nightMode ? 0xf59e0b : 0x000000);
+    });
+    trainWinMat.emissive.setHex(cfg.nightMode ? 0xfef08a : 0x000000);
+    buildingWindowMats.forEach(m => m.emissive.setHex(cfg.nightMode ? 0xfacc15 : 0x000000));
+
+    aiCars.forEach((c, idx) => {
+      c.active = idx < cfg.carCount;
+      c.mesh.visible = c.active;
+    });
+    npcs.forEach((n, idx) => {
+      n.active = idx < cfg.npcCount;
+      n.mesh.visible = n.active;
+      if (!n.active) n.bubble.style.display = 'none';
+    });
+
+    document.getElementById('time-status').textContent = cfg.status;
+    document.querySelectorAll('#time-btns .btn').forEach(b => b.classList.toggle('active', b.dataset.time === slot));
+  }
+
+  document.querySelectorAll('#time-btns .btn').forEach(btn => {
+    btn.addEventListener('click', () => applyTimeSlot(btn.dataset.time));
+  });
+
+  document.querySelectorAll('#target-btns .btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      camTargetMode = btn.dataset.target;
+      document.querySelectorAll('#target-btns .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  const zoomPresets = { far: 72, mid: 34, close: 15 };
+  document.querySelectorAll('#zoom-btns .btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      camDist = zoomPresets[btn.dataset.zoom];
+      document.querySelectorAll('#zoom-btns .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  document.querySelectorAll('#vehicle-btns .v-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentVehicle = btn.dataset.v;
+      Object.keys(vehicleModels).forEach(k => { vehicleModels[k].visible = (k === currentVehicle); });
+      document.querySelectorAll('#vehicle-btns .v-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  function selectLandmark(loc) {
+    updateLinkHighlights(loc.id);
+
+    document.getElementById('modal-title').textContent = `${loc.id}｜${loc.name}`;
+    document.getElementById('modal-sub').textContent = loc.sub;
+    document.getElementById('modal-desc').textContent = loc.desc;
+
+    const evidenceBox = document.getElementById('modal-evidence');
+    const itemsHtml = [];
+
+    loc.sourceQuotes.forEach(q => {
+      itemsHtml.push(`<div class="evidence-item"><span class="evidence-badge">本階段原文</span>${q}</div>`);
+    });
+
+    conceptLinks.forEach(lk => {
+      if (lk.fromId === loc.id) {
+        itemsHtml.push(`<div class="evidence-item"><span class="evidence-badge">連出｜${lk.verb}</span>${lk.sourceQuote}</div>`);
+      } else if (lk.toId === loc.id) {
+        itemsHtml.push(`<div class="evidence-item"><span class="evidence-badge">連入｜${lk.verb}</span>${lk.sourceQuote}</div>`);
+      }
+    });
+
+    evidenceBox.innerHTML = itemsHtml.join('');
+    document.getElementById('modal-details').innerHTML = loc.details;
+    document.getElementById('info-modal').style.display = 'block';
+  }
+
+  document.getElementById('modal-close').addEventListener('click', () => {
+    document.getElementById('info-modal').style.display = 'none';
+    updateLinkHighlights(null);
+  });
+
+  // ==================== 13. 主動畫迴圈 ====================
+  const boostBadge = document.getElementById('boost-badge');
+  const tempVec = new THREE.Vector3();
+  let playerWalkPhase = 0;
+
+  function projectToScreen(pos3D) {
+    tempVec.copy(pos3D).project(camera);
+    if (tempVec.z > 1) return null;
+    return {
+      x: (tempVec.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-tempVec.y * 0.5 + 0.5) * window.innerHeight
+    };
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+
+    // 1) 主角移動（獨立軸向滑行 + 擺臂擺腿動畫）
+    let moveForward = 0, moveRight = 0;
+    if (keys['ArrowUp'] || keys['KeyW']) moveForward += 1;
+    if (keys['ArrowDown'] || keys['KeyS']) moveForward -= 1;
+    if (keys['ArrowLeft'] || keys['KeyA']) moveRight -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) moveRight += 1;
+
+    const isMoving = (moveForward !== 0 || moveRight !== 0);
+    const isBoosting = (currentVehicle !== 'walk') && (keys['ShiftLeft'] || keys['ShiftRight']) && isMoving;
+    boostBadge.style.display = isBoosting ? 'block' : 'none';
+
+    if (isMoving) {
+      const sinY = Math.sin(camYaw);
+      const cosY = Math.cos(camYaw);
+      const dx = (-sinY * moveForward + cosY * moveRight);
+      const dz = (-cosY * moveForward - sinY * moveRight);
+      const len = Math.hypot(dx, dz) || 1;
+      const spd = vehicleSpeeds[currentVehicle] * (isBoosting ? 1.85 : 1.0);
+      const vx = (dx / len) * spd;
+      const vz = (dz / len) * spd;
+
+      const isWalk = (currentVehicle === 'walk');
+      if (isValidPosition(playerGroup.position.x + vx, playerGroup.position.z, isWalk)) {
+        playerGroup.position.x += vx;
+      }
+      if (isValidPosition(playerGroup.position.x, playerGroup.position.z + vz, isWalk)) {
+        playerGroup.position.z += vz;
+      }
+      playerGroup.rotation.set(0, Math.atan2(vx, vz), 0);
+
+      playerWalkPhase += spd * 0.95;
+      bWheels.forEach(w => w.rotation.x += spd * 0.5);
+      carWheels.forEach(w => w.rotation.x += spd * 0.5);
+    }
+
+    if (currentVehicle === 'walk') {
+      animateLimbs(walkMesh, playerWalkPhase, isMoving);
+    } else if (currentVehicle === 'bike') {
+      bRider.userData.limbs.leftLeg.rotation.x = Math.sin(playerWalkPhase) * 0.5;
+      bRider.userData.limbs.rightLeg.rotation.x = -Math.sin(playerWalkPhase) * 0.5;
+    }
+
+    // 2) 高空雲朵飄動
+    skyClouds.forEach(c => {
+      c.mesh.position.x += c.speed;
+      if (c.mesh.position.x > 195) c.mesh.position.x = -195;
+    });
+
+    // 3) 落地光環動畫
+    if (arrivalAnim > 0) {
+      arrivalAnim -= 0.022;
+      const scale = 1 + (1 - arrivalAnim) * 4.5;
+      arrivalRing.scale.set(scale, scale, 1);
+      arrivalRing.material.opacity = Math.max(0, arrivalAnim);
+    }
+
+    // 4) 咖啡設施動態效果
+    animatedCoffee.forEach(item => {
+      if (item.type === 'rise') {
+        item.mesh.position.y += item.speed;
+        if (item.mesh.position.y > item.maxY) item.mesh.position.y = item.baseY;
+      } else if (item.type === 'spin') {
+        item.mesh.rotation.y += 0.025;
+      }
+    });
+
+    // 5) 概念有向箭頭流動光點與動詞標籤
+    linkObjects.forEach(obj => {
+      obj.t = (obj.t + 0.008 * obj.speedMult) % 1;
+      obj.pulse.position.lerpVectors(obj.startPt, obj.endPt, obj.t);
+      const scr = projectToScreen(obj.midPt.clone().add(new THREE.Vector3(0, 2.3, 0)));
+      if (scr) {
+        obj.vEl.style.display = 'block';
+        obj.vEl.style.left = `${scr.x}px`;
+        obj.vEl.style.top = `${scr.y}px`;
+      } else {
+        obj.vEl.style.display = 'none';
+      }
+    });
+
+    // 6) 高架生豆運輸雲軌巡航
+    const tSpd = TIME_CONFIGS[currentTime].trainSpeed;
+    trainProgress = (trainProgress + tSpd) % (railLoopSize * 8);
+    const sideLen = railLoopSize * 2;
+    const seg = Math.floor(trainProgress / sideLen);
+    const rem = trainProgress % sideLen;
+    if (seg === 0) {
+      trainGroup.position.set(-railLoopSize + rem, railHeight + 0.55, -railLoopSize);
+      trainGroup.rotation.y = Math.PI / 2;
+    } else if (seg === 1) {
+      trainGroup.position.set(railLoopSize, railHeight + 0.55, -railLoopSize + rem);
+      trainGroup.rotation.y = 0;
+    } else if (seg === 2) {
+      trainGroup.position.set(railLoopSize - rem, railHeight + 0.55, railLoopSize);
+      trainGroup.rotation.y = -Math.PI / 2;
+    } else {
+      trainGroup.position.set(-railLoopSize, railHeight + 0.55, railLoopSize - rem);
+      trainGroup.rotation.y = Math.PI;
+    }
+
+    // 7) 路上的動態車隊（公車、計程車、貨車流暢行駛）
+    aiCars.forEach((car, i) => {
+      if (!car.active) return;
+      let blocked = false;
+      for (let j = 0; j < aiCars.length; j++) {
+        if (i === j || !aiCars[j].active) continue;
+        const other = aiCars[j];
+        if (car.isHorizontal === other.isHorizontal && car.dir === other.dir) {
+          const sameLane = car.isHorizontal
+            ? Math.abs(car.mesh.position.z - other.mesh.position.z) < 2.0
+            : Math.abs(car.mesh.position.x - other.mesh.position.x) < 2.0;
+          if (sameLane) {
+            const gap = car.isHorizontal
+              ? (other.mesh.position.x - car.mesh.position.x) * car.dir
+              : (other.mesh.position.z - car.mesh.position.z) * car.dir;
+            if (gap > 0 && gap < 15) { blocked = true; break; }
+          }
+        }
+      }
+
+      if (!blocked) {
+        if (car.isHorizontal) {
+          car.mesh.position.x += car.dir * car.speed;
+          if (car.mesh.position.x > 145) car.mesh.position.x = -145;
+          if (car.mesh.position.x < -145) car.mesh.position.x = 145;
+        } else {
+          car.mesh.position.z += car.dir * car.speed;
+          if (car.mesh.position.z > 145) car.mesh.position.z = -145;
+          if (car.mesh.position.z < -145) car.mesh.position.z = 145;
+        }
+        car.wheels.forEach(w => { w.rotation.x += car.speed * 0.65; });
+      }
+    });
+
+    // 8) 42 位 NPC 居民在東西向與南北向人行道擺臂漫步
+    npcs.forEach(n => {
+      if (!n.active) return;
+      if (n.walkAlongX) {
+        n.mesh.position.x += n.dir * n.speed;
+        if (n.mesh.position.x > 136) { n.dir = -1; n.mesh.rotation.y = -Math.PI / 2; }
+        if (n.mesh.position.x < -136) { n.dir = 1; n.mesh.rotation.y = Math.PI / 2; }
+      } else {
+        n.mesh.position.z += n.dir * n.speed;
+        if (n.mesh.position.z > 136) { n.dir = -1; n.mesh.rotation.y = Math.PI; }
+        if (n.mesh.position.z < -136) { n.dir = 1; n.mesh.rotation.y = 0; }
+      }
+
+      n.walkPhase += n.speed * 2.2;
+      animateLimbs(n.mesh, n.walkPhase, true);
+
+      n.timer++;
+      const showBubble = (n.timer % 680) < 130;
+      if (showBubble) {
+        const scr = projectToScreen(n.mesh.position.clone().add(new THREE.Vector3(0, 2.7, 0)));
+        if (scr) {
+          n.bubble.style.display = 'block';
+          n.bubble.style.left = `${scr.x}px`;
+          n.bubble.style.top = `${scr.y}px`;
+        } else {
+          n.bubble.style.display = 'none';
+        }
+      } else {
+        n.bubble.style.display = 'none';
+      }
+    });
+
+    // 9) 地標標籤投影
+    locationsData.forEach(loc => {
+      const scr = projectToScreen(new THREE.Vector3(loc.x, 18.5, loc.z));
+      if (scr) {
+        loc.tagEl.style.display = 'block';
+        loc.tagEl.style.left = `${scr.x}px`;
+        loc.tagEl.style.top = `${scr.y}px`;
+      } else {
+        loc.tagEl.style.display = 'none';
+      }
+    });
+
+    // 10) 更新鏡頭位置
+    const targetObj = (camTargetMode === 'train') ? trainGroup : playerGroup;
+    const tx = targetObj.position.x;
+    const ty = targetObj.position.y + 1.8;
+    const tz = targetObj.position.z;
+
+    camera.position.x = tx + camDist * Math.sin(camYaw) * Math.cos(camPitch);
+    camera.position.y = ty + camDist * Math.sin(camPitch);
+    camera.position.z = tz + camDist * Math.cos(camYaw) * Math.cos(camPitch);
+    camera.lookAt(tx, ty, tz);
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  animate();
+})();
+</script>
+</body>
+</html>
